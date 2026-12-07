@@ -2,7 +2,7 @@
 
 > Drop space objects into a containment field and merge matching pairs, growing stardust into moons, planets, stars and finally a black hole, without letting the pile cross the Horizon.
 
-*Status: shipped · Version: 1.12.0*
+*Status: shipped · Version: 1.12.1*
 
 This brief was reverse-engineered from the shipped code (`game.js`, `art.js`, `audio.js`, `input.js`). It describes what the game does today.
 
@@ -27,7 +27,7 @@ See [framework.md](../../docs/game-design/framework.md). Each target maps to a m
 | Rules | Two identical objects touching merge into the next tier at their mass-weighted midpoint; dropped pieces are drawn from the 4 smallest tiers (weights 34/30/22/14); each tier scores 10 × n³ (10 … 17,280); Hold can swap once per drop; Black Hole plus Black Hole opens a Singularity (+50,000, then every object within 250 px is swallowed for its points); an object that has settled and rests above the Horizon for 2 s ends the run |
 | Resources | Space in the field (the main one); Gravity Pulse charges (max 3, refilled by forming Jupiter or larger, or by a Transmission reward); the held object; the chain timer (3 s window); Transmission time |
 | Conflict | Gravity and a finite jar; randomly drawn objects; in Anomaly: Cosmic Events (telegraphed 3 s ahead; one-shots: Meteor Shower, Deep Freeze, Gravity Quake, Rogue Planet; field events lasting a number of drops: Solar Wind, Cosmic Vortex, Bouncy Field, Shaky Dropper, Polarity Flip, Signal Jam; stronger over the run, and the one after a failed Transmission is amplified), rare wormholes (push the first touched object up one tier), frozen objects (cannot merge until a nearby merge thaws them), and Transmission deadlines |
-| Boundaries | One fixed 1280x800 screen; a 520x600 jar with HUD columns on either side; the Horizon line at y=232 |
+| Boundaries | One 1280x800 stage, centred on a canvas that fills the screen (the starfield and overlays reach every edge, the pause button keeps to the top-right corner); a 520x600 jar with HUD columns on either side; the Horizon line at y=232 |
 | Outcome | Endless; the run ends on overflow. The results screen shows score, "New best!" or the best, and the biggest object reached |
 
 ## Controls
@@ -132,3 +132,4 @@ Tailored from [complete-game.md](../../docs/game-design/complete-game.md):
 - 1.10.1: Countdown vents escalate: −10 s for the first, +5 s more for each one after (never resets), and every vent breaks the chain. The HUD shows the vent count and the cost of the next one under the chain.
 - 1.11.1: Build kit v6. Inside the launcher the pause menu ends with **Quit to library** (added by `menu.js`), so players can always find their way back to their games.
 - 1.12.0: Tablets. A touch screen with no controller starts in touch mode, so prompts say Tap / Drag before the first touch; the page no longer scrolls, zooms, selects text or shows the long-press callout; held upright, a "Turn your tablet sideways" note covers the game and pauses play. The pause and Settings prompts on touch no longer show a Back button that touch doesn't have. New touch-only play test in `tests/`. Gameplay unchanged.
+- 1.12.1: Fills the screen: no bars on a TV, a tablet or a wide monitor. The game stays on its 1280×800 stage in the middle; the starfield, dimming and event banners reach the edges and the pause button sits in the top-right corner. Runtime files updated to kit v46, so a TV draws one device pixel per screen pixel (PushPlay's TV label). Settings has no Graphics row: Singularity draws the same at every quality.
