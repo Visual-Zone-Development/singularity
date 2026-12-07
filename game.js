@@ -12,13 +12,33 @@ import { sfx, initSfx } from './sfx.js'
 import { R, PTS, TIERS, BLACK_HOLE, TAU, drawKind, drawIce, radiusOf, colorOf, rgba, rng } from './art.js'
 
 const ID = 'singularity'
-// Draw in a fixed 1280×800 space (the Steam Deck screen); fit.js scales and letterboxes it.
+// The game is laid out on a 1280×800 stage (the Steam Deck screen). The canvas fills the whole
+// screen (fit.js fill): fit.w × fit.h is at least 1280×800 and takes the screen's shape, the stage
+// sits in its middle (OX, OY), and the backdrop and full-screen overlays reach every edge, so a TV
+// or a tablet shows no bars. Everything that plays (the field, the HUD, menus) stays on the stage.
 const W = 1280
 const H = 800
 const canvas = document.getElementById('game')
-const fit = fitCanvas(canvas, { w: W, h: H, letterbox: '#0e0a24' })
+const fit = fitCanvas(canvas, { w: W, h: H, fill: true, letterbox: '#0e0a24' })
 const ctx = fit.ctx
 input.attach(canvas, W, H)
+/** Where the stage's top-left corner sits in the filled space. */
+let OX = 0
+let OY = 0
+function placeStage() {
+  OX = Math.floor((fit.w - W) / 2)
+  OY = Math.floor((fit.h - H) / 2)
+}
+placeStage()
+// The pointer on the stage (input.pointer is in the filled space), refreshed after input.update().
+// Menus read it through `stageInput`, which is `input` with this pointer.
+const ptr = { ...input.pointer }
+function syncPointer() {
+  Object.assign(ptr, input.pointer)
+  ptr.x = input.pointer.x - OX
+  ptr.y = input.pointer.y - OY
+}
+const stageInput = Object.create(input, { pointer: { get: () => ptr } })
 // R is Gravity Pulse right on the keyboard too (E is the default for rb).
 input.extendKeys({ KeyR: 'rb' })
 // A touch screen with no controller (a tablet, PushPlay mobile) starts in touch mode, so the first
@@ -37,6 +57,8 @@ input.extendKeys({ KeyR: 'rb' })
 let pixelScale = fit.scale * fit.dpr
 fit.onResize(() => {
   pixelScale = fit.scale * fit.dpr
+  placeStage()
+  syncPointer()
   bgCanvas = null
 })
 
@@ -976,11 +998,26 @@ const overMenu = createMenu(
 // 'Back' pill in the top-right corner of the Field Guide and the Leaderboards.
 const backMenu = createMenu([{ id: 'back', label: 'Back' }], { x: 1120, y: 42, width: 200, height: 48 })
 const settingsScreen = createSettingsScreen({ settings, audio })
+// The runtime's settings screen has a Graphics row (settings.data.quality). Singularity draws the
+// same at every quality (a slow device, such as a TV, already gets one device pixel per CSS pixel
+// from fitCanvas), so the row would change nothing. Drop it.
+{
+  const at = settingsScreen.menu.items.findIndex((i) => i.id === 'quality')
+  if (at >= 0) settingsScreen.menu.items.splice(at, 1)
+}
 const TAB_GAP = 16
 const tabRect = (tabs, tw, i) => ({ x: W / 2 - (tabs.length * tw + (tabs.length - 1) * TAB_GAP) / 2 + i * (tw + TAB_GAP), y: 124, w: tw, h: 52 })
 
 // On-screen buttons for mouse and touch during play (game space).
-const PAUSE_BUTTON = { x: W - 32 - 56, y: 24, w: 56, h: 56 }
+// The pause button keeps to the screen's top-right corner (inside the safe area), past the stage on
+// a wider or taller screen.
+const PAUSE_BUTTON = { x: 0, y: 0, w: 56, h: 56 }
+function placePauseButton() {
+  PAUSE_BUTTON.x = W + OX - 32 - 56 - fit.safe.right
+  PAUSE_BUTTON.y = 24 - OY + fit.safe.top
+}
+placePauseButton()
+fit.onResize(placePauseButton)
 const HOLD_BOX = { classic: { x: 64, y: 394, w: 210, h: 150 }, countdown: { x: 64, y: 354, w: 210, h: 190 }, anomaly: { x: 64, y: 474, w: 210, h: 140 } }
 const PULSE_BUTTONS = [
   { x: 64, y: 724, w: 100, h: 56, dir: -1 },
@@ -1051,7 +1088,7 @@ function update(dt) {
   state.t += dt
   const s = state.screen
   if (s === 'title') {
-    const choice = titleMenu.update(input, dt)
+    const choice = titleMenu.update(stageInput, dt)
     if (choice === 'boards') {
       sfx.select()
       state.boardMode = state.boardMode ?? 0
@@ -1070,7 +1107,7 @@ function update(dt) {
     return
   }
   if (s === 'settings') {
-    if (settingsScreen.update(input, dt) === 'back') {
+    if (settingsScreen.update(stageInput, dt) === 'back') {
       sfx.back()
       state.screen = state.from
     }
@@ -1078,7 +1115,7 @@ function update(dt) {
   }
   if (s === 'boards') {
     const d = navX() + (input.pressed('rb') ? 1 : 0) - (input.pressed('lb') ? 1 : 0)
-    const tapped = input.pointer.released ? BOARD_MODES.findIndex((_, k) => inside(input.pointer, tabRect(BOARD_MODES, 240, k))) : -1
+    const tapped = ptr.released ? BOARD_MODES.findIndex((_, k) => inside(ptr, tabRect(BOARD_MODES, 240, k))) : -1
     if (tapped >= 0 && tapped !== state.boardMode) {
       state.boardMode = tapped
       sfx.ui()
@@ -1086,7 +1123,7 @@ function update(dt) {
       state.boardMode = (state.boardMode + Math.sign(d) + BOARD_MODES.length) % BOARD_MODES.length
       sfx.ui()
     }
-    if (backMenu.update(input, dt)) {
+    if (backMenu.update(stageInput, dt)) {
       sfx.back()
       state.screen = 'title'
     }
@@ -1094,7 +1131,7 @@ function update(dt) {
   }
   if (s === 'guide') {
     const d = navX() + (input.pressed('rb') ? 1 : 0) - (input.pressed('lb') ? 1 : 0)
-    const tapped = input.pointer.released ? GUIDE_TABS.findIndex((_, k) => inside(input.pointer, tabRect(GUIDE_TABS, 210, k))) : -1
+    const tapped = ptr.released ? GUIDE_TABS.findIndex((_, k) => inside(ptr, tabRect(GUIDE_TABS, 210, k))) : -1
     if (tapped >= 0 && tapped !== state.guide.tab) {
       state.guide.tab = tapped
       sfx.ui()
@@ -1102,7 +1139,7 @@ function update(dt) {
       state.guide.tab = (state.guide.tab + Math.sign(d) + GUIDE_TABS.length) % GUIDE_TABS.length
       sfx.ui()
     }
-    if (backMenu.update(input, dt)) {
+    if (backMenu.update(stageInput, dt)) {
       sfx.back()
       state.screen = state.from
     }
@@ -1110,7 +1147,7 @@ function update(dt) {
   }
   const g = state.game
   if (s === 'paused') {
-    const choice = pauseMenu.update(input, dt)
+    const choice = pauseMenu.update(stageInput, dt)
     if (choice === 'resume' || choice === 'back') {
       sfx.back()
       state.screen = 'playing'
@@ -1139,7 +1176,7 @@ function update(dt) {
       let dx = navX()
       let dy = navY()
       let confirm = input.pressed('a') || input.pressed('menu')
-      const p = input.pointer
+      const p = ptr
       if (p.released) {
         const i = [0, 1, 2].findIndex((k) => inside(p, initialRect(k)))
         if (i >= 0 && i !== en.slot) dx = i - en.slot
@@ -1171,7 +1208,7 @@ function update(dt) {
         sfx.mission()
       }
     } else if (!g.entry && g.overT > 0.8) {
-      const choice = overMenu.update(input, dt)
+      const choice = overMenu.update(stageInput, dt)
       if (choice === 'again') {
         sfx.select()
         startGame(g.mode)
@@ -1184,7 +1221,7 @@ function update(dt) {
   }
 
   // playing
-  const p = input.pointer
+  const p = ptr
   if (p.pressed && inside(p, PAUSE_BUTTON)) input.requestMenu()
   if (input.pressed('menu')) {
     sfx.ui()
@@ -1334,34 +1371,43 @@ let bgCanvas = null
 function background() {
   if (!bgCanvas) {
     bgCanvas = document.createElement('canvas')
-    bgCanvas.width = Math.round(W * pixelScale)
-    bgCanvas.height = Math.round(H * pixelScale)
+    // The whole filled space, drawn with the stage's corner at the origin like everything else.
+    bgCanvas.width = Math.round(fit.w * pixelScale)
+    bgCanvas.height = Math.round(fit.h * pixelScale)
     const c = bgCanvas.getContext('2d')
     c.scale(pixelScale, pixelScale)
+    c.translate(OX, OY)
     c.fillStyle = '#191241'
-    c.fillRect(0, 0, W, H)
+    c.fillRect(-OX, -OY, fit.w, fit.h)
     const neb = (x, y, rr, col, a) => {
       const g = c.createRadialGradient(x, y, 0, x, y, rr)
       g.addColorStop(0, rgba(col, a))
       g.addColorStop(1, rgba(col, 0))
       c.fillStyle = g
-      c.fillRect(0, 0, W, H)
+      c.fillRect(-OX, -OY, fit.w, fit.h)
     }
     neb(W * 0.8, H * 0.25, 520, '#6b2fb3', 0.38)
     neb(W * 0.12, H * 0.9, 480, '#16708f', 0.32)
     neb(W * 0.45, H * 0.5, 380, '#2a1f7a', 0.25)
+    // The same stars on the stage at every screen shape, and as many again per area beyond it.
     const q = rng(7)
-    for (let i = 0; i < 190; i++) {
+    const stars = Math.round((190 * fit.w * fit.h) / (W * H))
+    for (let i = 0; i < stars; i++) {
       const s = q()
       c.fillStyle = `rgba(235,230,255,${0.25 + s * 0.6})`
       c.beginPath()
-      c.arc(q() * W, q() * H, 0.6 + s * s * 1.8, 0, TAU)
+      if (i < 190) c.arc(q() * W, q() * H, 0.6 + s * s * 1.8, 0, TAU)
+      else c.arc(q() * fit.w - OX, q() * fit.h - OY, 0.6 + s * s * 1.8, 0, TAU)
       c.fill()
     }
   }
-  ctx.drawImage(bgCanvas, 0, 0, W, H)
+  ctx.drawImage(bgCanvas, -OX, -OY, fit.w, fit.h)
 }
 
+/** Fill the whole screen (beyond the stage too) with the current fillStyle. */
+function fillScreen() {
+  ctx.fillRect(-OX, -OY, fit.w, fit.h)
+}
 const TS = () => settings.data.textScale || 1
 function text(s, x, y, size, col, align = 'left', font = UI, weight = 700) {
   ctx.font = `${weight} ${Math.round(size * TS())}px ${font}`
@@ -2145,7 +2191,7 @@ function fitScore(prefix, n, room) {
 function drawBoards() {
   background()
   ctx.fillStyle = 'rgba(12,8,30,.6)'
-  ctx.fillRect(0, 0, W, H)
+  fillScreen()
   outlined('LEADERBOARDS', W / 2, 96, 52, C.acc)
   drawMenu(backMenu, { size: 26, dy: 34 })
   const tw = 240
@@ -2200,7 +2246,7 @@ function drawGuide() {
     drawField(state.game)
   } else background()
   ctx.fillStyle = 'rgba(12,8,30,.86)'
-  ctx.fillRect(0, 0, W, H)
+  fillScreen()
   outlined('FIELD GUIDE', W / 2, 96, 52, C.acc)
   drawMenu(backMenu, { size: 26, dy: 34 })
 
@@ -2359,7 +2405,7 @@ function drawCountdownGuide() {
 
 function drawPaused() {
   ctx.fillStyle = 'rgba(10,6,26,.72)'
-  ctx.fillRect(0, 0, W, H)
+  fillScreen()
   outlined('PAUSED', W / 2, 200, 72, C.ink)
   drawMenu(pauseMenu)
   prompts(input.mode === 'touch' ? [['tap', 'Select']] : [['a', 'Select'], ['b', 'Resume']], W / 2, 680, 'center')
@@ -2369,7 +2415,7 @@ function drawSettings() {
   background()
   if (state.from === 'paused') drawField(state.game)
   ctx.fillStyle = 'rgba(12,8,30,.86)'
-  ctx.fillRect(0, 0, W, H)
+  fillScreen()
   settingsScreen.draw(ctx, { font: `700 ${Math.round(26 * TS())}px ${UI}`, titleFont: `52px ${DISP}`, color: C.acc })
   prompts(input.mode === 'touch' ? [['tap', 'Left or right side to change']] : [['left', 'Change'], ['b', 'Back']], W / 2, 756, 'center')
 }
@@ -2377,7 +2423,7 @@ function drawSettings() {
 function drawOver(g) {
   const k = Math.min(1, g.overT / 0.6)
   ctx.fillStyle = `rgba(10,6,26,${0.72 * k})`
-  ctx.fillRect(0, 0, W, H)
+  fillScreen()
   if (k < 1) return
   outlined(g.timeUp ? 'TIME UP!' : 'THE FIELD OVERFLOWED', W / 2, 220, 60, C.hot)
   text(g.mode === 'countdown' ? `COUNTDOWN  ·  LASTED ${fmtTime(Math.floor(g.t))}` : g.mode.toUpperCase(), W / 2, 280, 24, C.muted, 'center')
@@ -2434,6 +2480,12 @@ function drawInitialsEntry(g) {
 }
 
 function draw() {
+  ctx.save()
+  ctx.translate(OX, OY)
+  drawScreen()
+  ctx.restore()
+}
+function drawScreen() {
   const s = state.screen
   canvas.style.cursor = s === 'playing' && input.mode === 'mouse' ? 'none' : 'default'
   if (s === 'title') return drawTitle()
@@ -2446,7 +2498,7 @@ function draw() {
   drawHUD(g)
   if (g.flash > 0) {
     ctx.fillStyle = `rgba(255,240,250,${g.flash * 0.6})`
-    ctx.fillRect(0, 0, W, H)
+    fillScreen()
   }
   if (g.missionAlert > 0 && g.mission && s !== 'gameover') drawMissionAlert(g)
   if (g.event?.banner > 0 && s !== 'gameover') drawEventAlert(g)
@@ -2461,13 +2513,13 @@ function drawMissionAlert(g) {
   const fade = Math.min(1, g.missionAlert / 0.4)
   ctx.save()
   ctx.globalAlpha = fade
-  ctx.translate((1 - ease) * -W, 0)
+  ctx.translate((1 - ease) * -fit.w, 0)
   const y = 288
   ctx.fillStyle = 'rgba(14,8,36,.9)'
-  ctx.fillRect(0, y, W, 132)
+  ctx.fillRect(-OX, y, fit.w, 132)
   ctx.fillStyle = C.acc
-  ctx.fillRect(0, y, W, 5)
-  ctx.fillRect(0, y + 127, W, 5)
+  ctx.fillRect(-OX, y, fit.w, 5)
+  ctx.fillRect(-OX, y + 127, fit.w, 5)
   // signal arcs
   ctx.strokeStyle = C.acc
   ctx.lineWidth = 6
@@ -2494,20 +2546,20 @@ function drawEventAlert(g) {
   const fade = Math.min(1, e.banner / 0.4)
   ctx.save()
   ctx.globalAlpha = fade
-  ctx.translate((1 - ease) * W, 0)
+  ctx.translate((1 - ease) * fit.w, 0)
   const y = 288
   ctx.fillStyle = 'rgba(36,8,24,.9)'
-  ctx.fillRect(0, y, W, 132)
+  ctx.fillRect(-OX, y, fit.w, 132)
   // hazard stripes along the edges
   ctx.save()
   ctx.beginPath()
-  ctx.rect(0, y, W, 8)
-  ctx.rect(0, y + 124, W, 8)
+  ctx.rect(-OX, y, fit.w, 8)
+  ctx.rect(-OX, y + 124, fit.w, 8)
   ctx.clip()
   ctx.fillStyle = '#1a0612'
-  ctx.fillRect(0, y, W, 132)
+  ctx.fillRect(-OX, y, fit.w, 132)
   ctx.fillStyle = C.hot
-  for (let sx = -40 + ((state.t * 120) % 40); sx < W; sx += 40) {
+  for (let sx = -OX - 40 + ((state.t * 120) % 40); sx < W + OX; sx += 40) {
     ctx.beginPath()
     ctx.moveTo(sx, y + 132)
     ctx.lineTo(sx + 20, y + 132)
@@ -2579,7 +2631,11 @@ window.__game = {
     return sideways
   },
   menus: { title: titleMenu, pause: pauseMenu, over: overMenu, back: backMenu, settings: settingsScreen.menu },
-  // On-screen touch targets in game space (1280×800), for the touch test.
+  /** The stage in the filled space: its corner (x, y) and the space's size (w, h), in game units. */
+  get stage() {
+    return { x: OX, y: OY, w: fit.w, h: fit.h }
+  },
+  // On-screen touch targets on the stage (1280×800), for the touch test.
   rects: {
     pause: PAUSE_BUTTON,
     hold: HOLD_BOX,
@@ -2602,6 +2658,7 @@ function frame(now) {
   last = now
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05
   input.update(dt)
+  syncPointer()
   checkSideways()
   if (!sideways) update(dt)
   draw()

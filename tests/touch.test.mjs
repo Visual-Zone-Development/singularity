@@ -87,12 +87,14 @@ async function openGame(viewport = LANDSCAPE, query = '?debug') {
   return { context, page, cdp, errors }
 }
 
-/** Game space (1280×800) to page CSS px, from the canvas' bounding rect. */
+/** The 1280×800 stage to page CSS px. The canvas fills the screen; the stage sits inside it at __game.stage. */
 async function toPage(page, x, y) {
   return page.evaluate(
     ([x, y]) => {
       const r = document.getElementById('game').getBoundingClientRect()
-      return { x: r.left + (x / 1280) * r.width, y: r.top + (y / 800) * r.height, scale: r.width / 1280 }
+      const s = window.__game.stage
+      const scale = r.width / s.w
+      return { x: r.left + (s.x + x) * scale, y: r.top + (s.y + y) * scale, scale }
     },
     [x, y]
   )
