@@ -4,15 +4,27 @@
     <meta charset="utf-8" />
     <title>Singularity hero</title>
     <style>
-      html, body { margin: 0; width: 1920px; height: 450px; overflow: hidden; background: #191241; }
+      html, body { margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: #191241; }
+      canvas { position: absolute; inset: 0; width: 100vw; height: 100vh; }
     </style>
   </head>
   <body>
-    <canvas id="c" width="1920" height="450"></canvas>
+    <canvas id="c"></canvas>
     <script type="module">
       import { drawKind, rgba, rng, TAU } from '../art.js'
-      const c = document.getElementById('c').getContext('2d')
-      const W = 1920, H = 450
+      // Laid out from the window, so the build's hero (3840×900), banner (3840×640) and landscape
+      // (1920×1080) each get the black hole and what it pulls in, in the middle. Drawn in units of
+      // 1/450 of the height (1/1150 of the width nearer 16:9, so the scene still fits across).
+      const canvas = document.getElementById('c')
+      canvas.width = innerWidth
+      canvas.height = innerHeight
+      const c = canvas.getContext('2d')
+      const tall = innerWidth / innerHeight < 2.2
+      const s = Math.min(innerHeight / 450, innerWidth / 1150)
+      c.scale(s, s)
+      const W = innerWidth / s, H = innerHeight / s
+      // The scene was drawn around (1420, 228); nearer 16:9 the name takes the lower left, so it sits a little right.
+      const dx = W * (tall ? 0.56 : 0.5) - 1420, dy = H * 0.5 - 228
       c.fillStyle = '#191241'
       c.fillRect(0, 0, W, H)
       const neb = (x, y, r, col, a) => {
@@ -22,11 +34,11 @@
         c.fillStyle = g
         c.fillRect(0, 0, W, H)
       }
-      neb(1480, 225, 620, '#7a35d0', 0.55)
-      neb(1880, 40, 360, '#c03a8a', 0.25)
-      neb(200, 450, 520, '#16708f', 0.3)
+      neb(1480 + dx, 225 + dy, 620, '#7a35d0', 0.55)
+      neb(1880 + dx, 40 + dy, 360, '#c03a8a', 0.25)
+      neb(W * 0.1, H, 520, '#16708f', 0.3)
       const q = rng(11)
-      for (let i = 0; i < 260; i++) {
+      for (let i = 0, n = Math.round((260 * W) / 1920); i < n; i++) {
         const s = q()
         c.fillStyle = `rgba(235,230,255,${0.25 + s * 0.6})`
         c.beginPath()
@@ -34,6 +46,7 @@
         c.fill()
       }
       c.save()
+      c.translate(dx, dy)
       c.strokeStyle = 'rgba(185,174,232,.25)'
       c.lineWidth = 3
       c.setLineDash([4, 12])
@@ -41,6 +54,7 @@
       c.ellipse(1480, 230, 420, 150, -0.08, 0, TAU)
       c.stroke()
       c.restore()
+      c.translate(dx, dy)
       drawKind(c, 0, 1010, 120, 16, 0)
       drawKind(c, 6, 1120, 170, 74, -0.12)
       drawKind(c, 2, 1290, 380, 30, 0.2)

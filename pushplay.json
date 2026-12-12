@@ -3,7 +3,8 @@
   "id": "singularity",
   "name": "Singularity",
   "description": "Drop space objects into a containment field and merge matching pairs, growing stardust into moons, planets, stars and finally a black hole. Play pure Classic, race the clock in Countdown where merges buy time, or take on Anomaly's Transmissions and Cosmic Events. Controller, keyboard, mouse or touch.",
-  "version": "1.12.1",
+  "version": "1.12.2",
+  "whatsNew": { "1.12.2": "New library art that fits every screen: the cover, and the wide art on TVs, phones and desktops." },
   "entry": {
     "web": "index.html"
   },
