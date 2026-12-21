@@ -5,11 +5,11 @@
     <title>Singularity cover</title>
     <style>
       @font-face { font-family: 'Lilita One'; src: url('../fonts/lilita-one.woff2') format('woff2'); }
-      html, body { margin: 0; width: 720px; height: 500px; overflow: hidden; background: #191241; }
+      html, body { margin: 0; width: 1232px; height: 706px; overflow: hidden; background: #191241; }
       canvas { position: absolute; inset: 0; }
       h1 {
-        position: absolute; left: 0; right: 0; top: 40px; margin: 0; text-align: center;
-        font: 108px/1 'Lilita One', sans-serif; letter-spacing: 1px;
+        position: absolute; left: 0; right: 0; top: 52px; margin: 0; text-align: center;
+        font: 164px/1 'Lilita One', sans-serif; letter-spacing: 1px;
         background: linear-gradient(#ffe3a3, #ffb347 60%, #ff6a8a); -webkit-background-clip: text; background-clip: text; color: transparent;
         -webkit-text-stroke: 0; filter: drop-shadow(0 0 0 #140b30);
       }
@@ -17,14 +17,14 @@
     </style>
   </head>
   <body>
-    <canvas id="c" width="1440" height="1000" style="width:720px;height:500px"></canvas>
+    <canvas id="c" width="2464" height="1412" style="width:1232px;height:706px"></canvas>
     <h1 class="outline">SINGULARITY</h1>
     <h1>SINGULARITY</h1>
     <script type="module">
       import { drawKind, rgba, rng, TAU } from '../art.js'
       const c = document.getElementById('c').getContext('2d')
-      c.scale(2, 2)
-      const W = 720, H = 500
+      c.scale(2 * 706 / 500, 2 * 706 / 500)
+      const W = 1232 * 500 / 706, H = 500
       c.fillStyle = '#191241'
       c.fillRect(0, 0, W, H)
       const neb = (x, y, r, col, a) => {
@@ -45,6 +45,7 @@
         c.arc(q() * W, q() * H, 0.6 + s * s * 1.8, 0, TAU)
         c.fill()
       }
+      c.translate((W - 720) / 2, 0)
       // orbit trails
       c.save()
       c.strokeStyle = 'rgba(185,174,232,.25)'
